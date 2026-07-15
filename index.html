@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoRepetition - Custom Geography SRS</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #0f172a;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .container {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 60px);
+            overflow: hidden;
+        }
+
+        #sidebar {
+            width: 350px;
+            background-color: var(--card-bg);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            padding: 1rem;
+            gap: 1rem;
+            overflow-y: auto;
+            z-index: 999;
+        }
+
+        #map-container {
+            flex: 1;
+            position: relative;
+            height: 100%;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        .btn {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.875rem;
+            transition: background-color 0.2s;
+        }
+
+        .btn:hover {
+            background-color: var(--primary-hover);
+        }
+
+        .btn-danger {
+            background-color: var(--danger);
+        }
+        .btn-danger:hover {
+            background-color: #dc2626;
+        }
+
+        .btn-secondary {
+            background-color: var(--text-muted);
+        }
+        .btn-secondary:hover {
+            background-color: #475569;
+        }
+
+        .mode-selector {
+            display: flex;
+            background-color: var(--bg);
+            padding: 0.25rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border);
+        }
+
+        .mode-tab {
+            flex: 1;
+            text-align: center;
+            padding: 0.5rem;
+            cursor: pointer;
+            border-radius: 0.375rem;
+            font-weight: 600;
+            font-size: 0.875rem;
+            user-select: none;
+        }
+
+        .mode-tab.active {
+            background-color: var(--card-bg);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            color: var(--primary);
+        }
+
+        .section {
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            background-color: var(--bg);
+        }
+
+        .section-title {
+            font-size: 0.875rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin-bottom: 0.75rem;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+        }
+
+        label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        input, select {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid var(--border);
+            border-radius: 0.375rem;
+            background-color: var(--card-bg);
+        }
+
+        /* Study Area Styles */
+        #study-box {
+            display: none;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        #study-prompt {
+            font-size: 1.1rem;
+            font-weight: 700;
+            text-align: center;
+            padding: 0.5rem;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 0.375rem;
+            color: #1e40af;
+        }
+
+        .feedback-box {
+            padding: 0.75rem;
+            border-radius: 0.375rem;
+            font-weight: 600;
+            text-align: center;
+            display: none;
+        }
+
+        .feedback-success {
+            background-color: #d1fae5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+        }
+
+        .feedback-fail {
+            background-color: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
+
+        /* List Manager Item list */
+        .place-list {
+            max-height: 200px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            margin-top: 0.5rem;
+        }
+
+        .place-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.35rem 0.5rem;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 0.25rem;
+            font-size: 0.8rem;
+        }
+
+        .place-item button {
+            background: none;
+            border: none;
+            color: var(--danger);
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        /* Utilities */
+        .flex-row {
+            display: flex;
+            gap: 0.5rem;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🗺️ GeoRepetition Quizzer</h1>
+        <div class="mode-selector">
+            <div id="tab-create" class="mode-tab active" onclick="switchMode('create')">Map Creator</div>
+            <div id="tab-study" class="mode-tab" onclick="switchMode('study')">Study Mode</div>
+        </div>
+    </header>
+
+    <div class="container">
+        <div id="sidebar">
+            
+            <div id="creator-section" class="section">
+                <div class="section-title">Add Custom Point</div>
+                <p style="font-size: 0.8rem; margin-bottom: 0.75rem; color: var(--text-muted);">
+                    Click anywhere on the map to pin a location, name it, and save it to your SRS rotation.
+                </p>
+                <div class="input-group">
+                    <label for="new-place-name">Place Name</label>
+                    <input type="text" id="new-place-name" placeholder="e.g. Mount Everest / Paris">
+                </div>
+                <div class="flex-row">
+                    <button class="btn" style="flex: 1;" onclick="addCurrentSelection()">Pin & Save Current</button>
+                </div>
+            </div>
+
+            <div id="study-section" class="section" style="display: none;">
+                <div class="section-title">Active Session</div>
+                <div id="study-box">
+                    <div class="input-group">
+                        <label for="study-type">Review Style</label>
+                        <select id="study-type" onchange="resetCardState()">
+                            <option value="click">1. Pin Location (Click actual place)</option>
+                            <option value="type">2. Type Name (System points, you type)</option>
+                            <option value="free">3. Free Find (Click area & Type Name)</option>
+                        </select>
+                    </div>
+
+                    <div id="study-prompt">Loading card...</div>
+
+                    <div id="type-answer-area" class="input-group" style="display: none;">
+                        <label for="type-answer-input">Type Name</label>
+                        <input type="text" id="type-answer-input" placeholder="Case-insensitive name..." onkeydown="if(event.key === 'Enter') checkTypedAnswer()">
+                        <button class="btn" onclick="checkTypedAnswer()" style="margin-top: 0.5rem;">Submit Answer</button>
+                    </div>
+
+                    <div id="feedback" class="feedback-box"></div>
+                    <button id="next-btn" class="btn btn-secondary" style="display: none; width: 100%;" onclick="nextCard()">Next Card</button>
+                </div>
+                <div id="study-empty-msg" style="text-align: center; color: var(--text-muted); font-size: 0.9rem;">
+                    No due cards to study! Add some places first, or check back later.
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">Settings & List Manager</div>
+                <div class="input-group">
+                    <label for="proximity-threshold">Tolerance Distance (km)</label>
+                    <input type="number" id="proximity-threshold" value="150" min="5" max="2000">
+                </div>
+                
+                <div class="flex-row" style="margin-bottom: 0.75rem;">
+                    <button class="btn btn-secondary" style="flex: 1; font-size: 0.75rem;" onclick="loadSampleData()">Load Samples</button>
+                    <button class="btn btn-danger" style="flex: 1; font-size: 0.75rem;" onclick="clearAllData()">Clear All</button>
+                </div>
+
+                <div class="section-title" style="margin-top: 1rem; margin-bottom: 0.25rem;">My Saved Places (<span id="saved-count">0</span>)</div>
+                <div class="place-list" id="place-list"></div>
+            </div>
+
+        </div>
+
+        <div id="map-container">
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <script>
+        // --- App State ---
+        let map;
+        let activeMarkers = [];
+        let creatorMarker = null; // Temp marker for creation
+        let currentMode = 'create'; // 'create' or 'study'
+        
+        let places = JSON.parse(localStorage.getItem('geo_srs_places')) || [];
+        
+        // Study state variables
+        let activeCard = null;
+        let waitingForInput = false;
+        let lastClickedLatLng = null;
+
+        // --- Init App ---
+        document.addEventListener("DOMContentLoaded", () => {
+            initMap();
+            updatePlaceList();
+            switchMode('create');
+        });
+
+        function initMap() {
+            // Initialize Leaflet map targeting the whole world
+            map = L.map('map').setView([20, 0], 2);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 18,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+
+            // Listen for clicks on the map
+            map.on('click', handleMapClick);
+        }
+
+        // --- Mode Control ---
+        function switchMode(mode) {
+            currentMode = mode;
+            clearAllMarkers();
+            resetCardState();
+
+            document.getElementById('tab-create').classList.toggle('active', mode === 'create');
+            document.getElementById('tab-study').classList.toggle('active', mode === 'study');
+            document.getElementById('creator-section').style.display = mode === 'create' ? 'block' : 'none';
+            document.getElementById('study-section').style.display = mode === 'study' ? 'block' : 'none';
+
+            if (mode === 'study') {
+                setupStudySession();
+            } else {
+                if (creatorMarker) creatorMarker.addTo(map);
+            }
+        }
+
+        // --- Marker Management ---
+        function clearAllMarkers() {
+            activeMarkers.forEach(m => map.removeLayer(m));
+            activeMarkers = [];
+            if (creatorMarker) map.removeLayer(creatorMarker);
+        }
+
+        // --- Haversine Distance Helper ---
+        function getDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Radius of Earth in km
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = 
+                Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // --- Map Click Logic ---
+        function handleMapClick(e) {
+            const latlng = e.latlng;
+
+            if (currentMode === 'create') {
+                // Place a creation marker
+                if (creatorMarker) map.removeLayer(creatorMarker);
+                creatorMarker = L.marker(latlng, { draggable: true }).addTo(map);
+                document.getElementById('new-place-name').focus();
+            } else if (currentMode === 'study' && waitingForInput) {
+                lastClickedLatLng = latlng;
+                const studyType = document.getElementById('study-type').value;
+
+                if (studyType === 'click') {
+                    evaluateClickAnswer(latlng);
+                } else if (studyType === 'free') {
+                    // In free mode, clicking stores location coordinates, and they must still type the correct name.
+                    L.marker(latlng).addTo(activeMarkers); // Drop a visual pin where they clicked
+                    alert("Location recorded! Now type your answer in the box on the sidebar.");
+                    document.getElementById('type-answer-input').focus();
+                }
+            }
+        }
+
+        // --- Custom List Creation Actions ---
+        function addCurrentSelection() {
+            const nameInput = document.getElementById('new-place-name');
+            const name = nameInput.value.trim();
+
+            if (!name) {
+                alert("Please type a name for the location first!");
+                return;
+            }
+            if (!creatorMarker) {
+                alert("Please click on the map to set coordinates first!");
+                return;
+            }
+
+            const coords = creatorMarker.getLatLng();
+            const newPlace = {
+                id: Date.now().toString(),
+                name: name,
+                lat: coords.lat,
+                lng: coords.lng,
+                interval: 10000, // 10 seconds default starting interval
+                nextReview: Date.now() // Due instantly
+            };
+
+            places.push(newPlace);
+            saveToLocalStorage();
+            updatePlaceList();
+
+            // Reset Input UI
+            nameInput.value = "";
+            if (creatorMarker) {
+                map.removeLayer(creatorMarker);
+                creatorMarker = null;
+            }
+            alert(`Added ${name} successfully!`);
+        }
+
+        // --- Spaced Repetition Engine & Session Logic ---
+        function setupStudySession() {
+            clearAllMarkers();
+            
+            // Get due cards sorted by oldest review timestamp
+            const now = Date.now();
+            const dueCards = places
+                .filter(p => p.nextReview <= now)
+                .sort((a, b) => a.nextReview - b.nextReview);
+
+            if (dueCards.length === 0) {
+                document.getElementById('study-box').style.display = 'none';
+                document.getElementById('study-empty-msg').style.display = 'block';
+                return;
+            }
+
+            document.getElementById('study-box').style.display = 'flex';
+            document.getElementById('study-empty-msg').style.display = 'none';
+
+            activeCard = dueCards[0];
+            waitingForInput = true;
+
+            const studyType = document.getElementById('study-type').value;
+            const promptBox = document.getElementById('study-prompt');
+            const typeArea = document.getElementById('type-answer-area');
+
+            // Set up dynamic UI depending on chosen testing methodology
+            if (studyType === 'click') {
+                promptBox.innerHTML = `Find and click: <br><strong>${activeCard.name}</strong>`;
+                typeArea.style.display = 'none';
+            } else if (studyType === 'type') {
+                promptBox.innerHTML = `What is this location?`;
+                typeArea.style.display = 'flex';
+                document.getElementById('type-answer-input').value = "";
+                document.getElementById('type-answer-input').focus();
+                
+                // Show actual target marker so they know what to name
+                const targetMarker = L.marker([activeCard.lat, activeCard.lng]).addTo(map);
+                activeMarkers.push(targetMarker);
+                map.setView([activeCard.lat, activeCard.lng], 4);
+            } else if (studyType === 'free') {
+                promptBox.innerHTML = `Click location AND type name of: <br><strong>${activeCard.name}</strong>`;
+                typeArea.style.display = 'flex';
+                document.getElementById('type-answer-input').value = "";
+                lastClickedLatLng = null;
+            }
+        }
+
+        // Evaluate Map Click Mode
+        function evaluateClickAnswer(latlng) {
+            waitingForInput = false;
+            const distance = getDistanceKm(latlng.lat, latlng.lng, activeCard.lat, activeCard.lng);
+            const tolerance = parseFloat(document.getElementById('proximity-threshold').value);
+
+            // Display correction pins
+            const targetMarker = L.marker([activeCard.lat, activeCard.lng]).addTo(map)
+                .bindPopup(`<b>${activeCard.name} (Actual Target)</b>`).openPopup();
+            activeMarkers.push(targetMarker);
+
+            const clickMarker = L.circleMarker(latlng, { color: 'red', radius: 8 }).addTo(map);
+            activeMarkers.push(clickMarker);
+
+            if (distance <= tolerance) {
+                showFeedback(true, `Correct! Off by only ${Math.round(distance)} km.`);
+                processSrsScore(true);
+            } else {
+                showFeedback(false, `Wrong! You were ${Math.round(distance)} km away.`);
+                processSrsScore(false);
+            }
+        }
+
+        // Evaluate Typing / Free Answer Modes
+        function checkTypedAnswer() {
+            if (!waitingForInput) return;
+            waitingForInput = false;
+
+            const typedName = document.getElementById('type-answer-input').value.trim().toLowerCase();
+            const realName = activeCard.name.trim().toLowerCase();
+            const studyType = document.getElementById('study-type').value;
+
+            if (studyType === 'type') {
+                if (typedName === realName) {
+                    showFeedback(true, `Correct! It is ${activeCard.name}.`);
+                    processSrsScore(true);
+                } else {
+                    showFeedback(false, `Wrong! It was actually ${activeCard.name}.`);
+                    processSrsScore(false);
+                }
+            } else if (studyType === 'free') {
+                const tolerance = parseFloat(document.getElementById('proximity-threshold').value);
+                
+                if (!lastClickedLatLng) {
+                    showFeedback(false, `Wrong. You must pin the map before typing your answer!`);
+                    processSrsScore(false);
+                    return;
+                }
+
+                const distance = getDistanceKm(lastClickedLatLng.lat, lastClickedLatLng.lng, activeCard.lat, activeCard.lng);
+                const isNameCorrect = (typedName === realName);
+                const isLocationCorrect = (distance <= tolerance);
+
+                // Show target pin
+                const targetMarker = L.marker([activeCard.lat, activeCard.lng]).addTo(map).bindPopup(`<b>${activeCard.name}</b>`).openPopup();
+                activeMarkers.push(targetMarker);
+
+                if (isNameCorrect && isLocationCorrect) {
+                    showFeedback(true, `Perfect! Name correct & pin was only ${Math.round(distance)} km off!`);
+                    processSrsScore(true);
+                } else if (!isLocationCorrect && isNameCorrect) {
+                    showFeedback(false, `Wrong location. Name correct, but clicked too far away (${Math.round(distance)} km).`);
+                    processSrsScore(false);
+                } else {
+                    showFeedback(false, `Wrong! Name or location was incorrect.`);
+                    processSrsScore(false);
+                }
+            }
+        }
+
+        // --- Apply Spaced Repetition Formula ---
+        function processSrsScore(isCorrect) {
+            const placeIndex = places.findIndex(p => p.id === activeCard.id);
+            if (placeIndex === -1) return;
+
+            if (isCorrect) {
+                // Double interval wait time to push next review window down queue
+                places[placeIndex].interval = places[placeIndex].interval * 2;
+            } else {
+                // Reset interval right back to short duration (10 seconds)
+                places[placeIndex].interval = 10000;
+            }
+
+            places[placeIndex].nextReview = Date.now() + places[placeIndex].interval;
+            saveToLocalStorage();
+            updatePlaceList();
+
+            document.getElementById('next-btn').style.display = 'block';
+        }
+
+        function showFeedback(success, text) {
+            const fbBox = document.getElementById('feedback');
+            fbBox.style.display = 'block';
+            fbBox.className = `feedback-box ${success ? 'feedback-success' : 'feedback-fail'}`;
+            fbBox.textContent = text;
+        }
+
+        function nextCard() {
+            setupStudySession();
+        }
+
+        function resetCardState() {
+            activeCard = null;
+            waitingForInput = false;
+            lastClickedLatLng = null;
+            document.getElementById('feedback').style.display = 'none';
+            document.getElementById('next-btn').style.display = 'none';
+            clearAllMarkers();
+            if (currentMode === 'study') setupStudySession();
+        }
+
+        // --- List Data Management Helpers ---
+        function updatePlaceList() {
+            const container = document.getElementById('place-list');
+            const countLabel = document.getElementById('saved-count');
+            container.innerHTML = "";
+            countLabel.textContent = places.length;
+
+            places.forEach(p => {
+                const isDue = p.nextReview <= Date.now();
+                const dueText = isDue ? 'DUE' : `${Math.round((p.nextReview - Date.now()) / 1000)}s left`;
+                
+                const item = document.createElement('div');
+                item.className = 'place-item';
+                item.innerHTML = `
+                    <span><b>${p.name}</b> (${dueText})</span>
+                    <button onclick="deletePlace('${p.id}')">✕</button>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        function deletePlace(id) {
+            places = places.filter(p => p.id !== id);
+            saveToLocalStorage();
+            updatePlaceList();
+            resetCardState();
+        }
+
+        function clearAllData() {
+            if(confirm("Are you sure you want to permanently delete all your saved coordinates?")) {
+                places = [];
+                saveToLocalStorage();
+                updatePlaceList();
+                resetCardState();
+            }
+        }
+
+        function saveToLocalStorage() {
+            localStorage.setItem('geo_srs_places', JSON.stringify(places));
+        }
+
+        function loadSampleData() {
+            const samples = [
+                { id: "s1", name: "Paris", lat: 48.8566, lng: 2.3522, interval: 10000, nextReview: Date.now() },
+                { id: "s2", name: "Tokyo", lat: 35.6762, lng: 139.6503, interval: 10000, nextReview: Date.now() },
+                { id: "s3", name: "New York City", lat: 40.7128, lng: -74.0060, interval: 10000, nextReview: Date.now() },
+                { id: "s4", name: "Cairo", lat: 30.0444, lng: 31.2357, interval: 10000, nextReview: Date.now() },
+                { id: "s5", name: "Sydney Opera House", lat: -33.8568, lng: 151.2153, interval: 10000, nextReview: Date.now() }
+            ];
+            places = [...places, ...samples];
+            saveToLocalStorage();
+            updatePlaceList();
+            resetCardState();
+        }
+    </script>
+</body>
+</html>
